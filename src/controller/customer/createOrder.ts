@@ -138,6 +138,7 @@ export const createOrder = async (req: Request, res: Response) => {
   if (!order) {
     throw new AppError("Unable create order", 500);
   }
+
   const io = req.app.get("io") as Server | undefined;
 
   if (io) {
