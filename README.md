@@ -43,22 +43,20 @@ The backend provides the core application functionality:
 
 ## 3. Technology Stack
 
-| Technology | Purpose |
-|---|---|
-| Node.js | JavaScript runtime |
-| Express.js | Backend framework |
-| TypeScript | Static typing |
-| MongoDB | Database |
-| Mongoose | MongoDB object modeling |
-| JSON Web Token (JWT) | Authentication |
-| Cookies | Token storage |
-| Amazon S3 | Document storage |
-| Multer | File upload middleware |
-| Socket.IO | Real-time communication infrastructure |
-| Postman | API testing |
-| Git & GitHub | Version control |
-
-*Note: Socket.IO is inferred from the socket authentication middleware filename. Confirm its actual usage before treating real-time functionality as implemented.*
+| Technology           | Purpose                                |
+| -------------------- | -------------------------------------- |
+| Node.js              | JavaScript runtime                     |
+| Express.js           | Backend framework                      |
+| TypeScript           | Static typing                          |
+| MongoDB              | Database                               |
+| Mongoose             | MongoDB object modeling                |
+| JSON Web Token (JWT) | Authentication                         |
+| Cookies              | Token storage                          |
+| Amazon S3            | Document storage                       |
+| Multer               | File upload middleware                 |
+| Socket.IO            | Real-time communication infrastructure |
+| Postman              | API testing                            |
+| Git & GitHub         | Version control                        |
 
 ## 4. Backend Architecture
 
@@ -164,9 +162,9 @@ Printerly uses JWT-based authentication with cookie storage.
 
 ### User Roles
 
-| Role | Responsibility |
-|---|---|
-| Customer | Discover shops and place printing orders |
+| Role       | Responsibility                                   |
+| ---------- | ------------------------------------------------ |
+| Customer   | Discover shops and place printing orders         |
 | Shopkeeper | Manage incoming orders and update order statuses |
 
 ### Authentication Flow
@@ -187,43 +185,87 @@ flowchart TD
 
 The application contains four primary database models:
 
-| Model | Responsibility |
-|---|---|
-| User | User-related information |
-| Shop | Printing shop information |
-| Order | Printing order information |
-| File | Uploaded document information |
+| Model | Responsibility                |
+| ----- | ----------------------------- |
+| User  | User-related information      |
+| Shop  | Printing shop information     |
+| Order | Printing order information    |
+| File  | Uploaded document information |
 
 These models represent the main entities involved in the printing workflow.
 
 ## 8. Core Backend Modules
 
 ### Authentication
+
 - User authentication.
 - JWT generation.
 - Cookie-based token storage.
 - Authentication middleware.
 
 ### Registration
+
 - Customer registration.
 - Shopkeeper registration.
 
 ### Customer Operations
+
 - Retrieve available printing shops.
 - Create printing orders.
 - Retrieve customer orders.
 
 ### Shopkeeper Operations
+
 - Access shopkeeper dashboard.
 - Retrieve and manage shop-related orders.
 - Update order statuses.
 
 ### Document Management
+
 - Handle file uploads through middleware.
 - Integrate with Amazon S3 for document storage.
 - Maintain document-related data through the File model.
 
-## 9. Amazon S3 Integration
+## 9. Real-Time Order Updates
+
+Printerly uses **Socket.IO** to provide real-time order updates between customers and shopkeepers.
+
+When a customer places a new printing order, the shopkeeper's dashboard receives the update automatically without requiring a page refresh.
+
+### How It Works
+
+1. A customer submits a printing order.
+2. The backend processes and saves the order.
+3. The backend emits a real-time event through Socket.IO.
+4. The shopkeeper's connected dashboard listens for the event.
+5. The newly created order appears automatically.
+
+### Real-Time Workflow
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant API as Express Backend
+    participant DB as MongoDB
+    participant S as Socket.IO
+    participant D as Shopkeeper Dashboard
+
+    C->>API: Submit printing order
+    API->>DB: Save order
+    DB-->>API: Order created
+    API->>S: Emit new order event
+    S-->>D: Notify connected shopkeeper
+    D->>D: Update dashboard without refresh
+```
+
+### Benefits
+
+- Instant visibility of incoming orders.
+- Eliminates manual dashboard refreshing.
+- Helps shopkeepers manage incoming requests during peak hours.
+- Improves coordination between customers and printing shops.
+
+## 10. Amazon S3 Integration
 
 Printerly uses Amazon S3 for document storage.
 
@@ -236,20 +278,20 @@ The application separates file-storage integration from the main controller logi
 
 This keeps external storage operations organized and easier to maintain.
 
-## 10. Utility Functions
+## 11. Utility Functions
 
 The backend includes reusable utility functions for common operations.
 
-| Utility | Responsibility |
-|---|---|
-| `asyncHandler.ts` | Asynchronous request handling |
-| `calculateTotalPrice.ts` | Printing price calculation |
-| `countPdfPages.ts` | PDF page counting |
-| `createJwt.ts` | JWT generation |
-| `getOtp.ts` | OTP generation |
-| `globalErrorHandler.ts` | Centralized error handling |
+| Utility                  | Responsibility                |
+| ------------------------ | ----------------------------- |
+| `asyncHandler.ts`        | Asynchronous request handling |
+| `calculateTotalPrice.ts` | Printing price calculation    |
+| `countPdfPages.ts`       | PDF page counting             |
+| `createJwt.ts`           | JWT generation                |
+| `getOtp.ts`              | OTP generation                |
+| `globalErrorHandler.ts`  | Centralized error handling    |
 
-## 11. Environment Variables
+## 12. Environment Variables
 
 Create a `.env` file in the backend root directory.
 
@@ -268,12 +310,13 @@ AWS_BUCKET_NAME=
 Additional environment variables may be required depending on the services configured in the application.
 
 **Security considerations:**
+
 - Never commit `.env` files.
 - Never expose AWS credentials in frontend code.
 - Use environment variables for sensitive configuration.
 - Use a separate configuration for production and development environments.
 
-## 12. Getting Started
+## 13. Getting Started
 
 ### Prerequisites
 
@@ -312,9 +355,9 @@ Use the development or production scripts defined in `package.json`.
 npm run dev
 ```
 
-*Verify the actual npm scripts before publishing this command.*
+_Verify the actual npm scripts before publishing this command._
 
-## 13. API Testing
+## 14. API Testing
 
 Postman is used to test backend API endpoints and validate application functionality.
 
@@ -331,7 +374,7 @@ The main API modules include:
 
 Refer to the route files for the actual endpoint definitions.
 
-## 14. Error Handling
+## 15. Error Handling
 
 The backend includes reusable error-handling utilities:
 
@@ -340,7 +383,7 @@ The backend includes reusable error-handling utilities:
 
 These utilities support centralized handling of asynchronous controller errors and application-level errors.
 
-## 15. Future Improvements
+## 16. Future Improvements
 
 Potential areas for further development include:
 
