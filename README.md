@@ -355,8 +355,6 @@ Use the development or production scripts defined in `package.json`.
 npm run dev
 ```
 
-_Verify the actual npm scripts before publishing this command._
-
 ## 14. API Testing
 
 Postman is used to test backend API endpoints and validate application functionality.
