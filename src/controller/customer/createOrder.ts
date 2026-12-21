@@ -1,59 +1,56 @@
 import type { Request, Response } from "express";
+import mongoose from "mongoose";
+import type { Server } from "socket.io";
+
 import { AppError } from "../../utils/globalErrorHandler.js";
 import Shop from "../../model/Shop.js";
-import { countPages, type PageCountResult } from "../../utils/countPdfPages.js";
-import calculatePrice, { type PrintConfig } from "../../utils/calculateTotalPrice.js";
-import Order from "../../model/Order.js";
-import mongoose, { Schema, Types, type ObjectId } from "mongoose";
-import { uploadFileToS3 } from "../../services/s3.services.js";
+import Order, { type IOrder } from "../../model/Order.js";
 import File from "../../model/File.js";
-import type { Server } from "socket.io";
+
+import { countPages, type PageCountResult } from "../../utils/countPdfPages.js";
+
+import calculatePrice, { type PrintConfig } from "../../utils/calculateTotalPrice.js";
+
+import { uploadFileToS3, deleteFileFromS3 } from "../../services/s3.services.js";
 
 export const createOrder = async (req: Request, res: Response) => {
   const { shopId } = req.body;
 
-  if (!shopId) {
-    throw new AppError("Shop not available", 404);
+  // 1. Validate shopId
+  if (!shopId || !mongoose.isValidObjectId(shopId)) {
+    throw new AppError("Invalid or missing shop ID", 400);
   }
-  const customerId = req?.user?.id;
 
-  if (!customerId) {
-    throw new AppError("User not available", 404);
-  }
+  const customerId = req.user?.id;
 
   const files = req.files as Express.Multer.File[];
 
   if (!files || files.length === 0) {
-    throw new AppError("No file uploads found", 404);
+    throw new AppError("No file uploads found", 400);
   }
 
-  const allPdfs = files.every((file) => file.mimetype === "application/pdf");
-
-  if (!allPdfs) {
-    throw new AppError("All uploaded files must be PDFs", 400);
-  }
-
+  // 2. Find active shop
   const shop = await Shop.findOne({
     _id: shopId,
     isActive: true,
   });
 
   if (!shop) {
-    throw new AppError("No shop found", 404);
+    throw new AppError("No active shop found", 404);
   }
 
-  const pdfData: PageCountResult[] = await countPages(files);
+  // 3. Parse print settings
+  let printSettings;
 
-  let totalPages: number = 0;
-  pdfData.forEach((item) => {
-    if (item.pages !== undefined) {
-      totalPages += item.pages;
-    } else {
-      console.error(`Skipping file ${item.fileName} due to error: ${item.error}`);
+  if (typeof req.body.printSettings === "string") {
+    try {
+      printSettings = JSON.parse(req.body.printSettings);
+    } catch {
+      throw new AppError("Invalid printSettings JSON", 400);
     }
-  });
-
-  const printSettings = JSON.parse(req.body.printSettings);
+  } else {
+    printSettings = req.body.printSettings;
+  }
 
   const printConfig: PrintConfig = {
     copies: printSettings.copies,
@@ -64,96 +61,160 @@ export const createOrder = async (req: Request, res: Response) => {
     binding: printSettings.binding,
   };
 
-  const totalPrice = calculatePrice(totalPages, printConfig, shop?.pricing);
+  // 4. Count PDF pages
+  const pdfData: PageCountResult[] = await countPages(files);
 
+  // Reject the entire order if any PDF fails processing
+  if (pdfData.length !== files.length || pdfData.some((item) => item.pages === undefined || item.pages <= 0)) {
+    throw new AppError("Unable to process one or more PDF files", 400);
+  }
+
+  // Associate results by index to avoid duplicate filename issues
+  const totalPages = pdfData.reduce((total, item) => total + item.pages!, 0);
+
+  // 5. Calculate price
+  const totalPrice = calculatePrice(totalPages, printConfig, shop.pricing);
+
+  // Generate order ID before uploading files
   const orderId = new mongoose.Types.ObjectId();
 
-  //Upload to s3
-  const uploadedFiles = [];
+  // Track successful S3 uploads for compensation
+  const uploadedKeys: string[] = [];
 
-  for (const file of files) {
-    const pdfInfo = pdfData.find((item) => item.fileName === file.originalname);
+  try {
+    // 6. Upload PDFs to S3
+    const uploadResults = await Promise.allSettled(
+      files.map(async (file, index) => {
+        const pdfInfo = pdfData[index];
 
-    if (!pdfInfo?.pages) {
-      throw new AppError(`Could not determine pages for ${file.originalname}`, 400);
+        if (!pdfInfo || pdfInfo.pages === undefined) {
+          throw new AppError(`Could not determine pages for ${file.originalname}`, 400);
+        }
+
+        const key = `orders/${orderId.toString()}/${crypto.randomUUID()}.pdf`;
+        await uploadFileToS3(file, key);
+
+        // Track only successfully completed uploads
+        uploadedKeys.push(key);
+
+        return {
+          originalName: file.originalname,
+          orderId,
+          uploadedBy: customerId,
+          storageKey: key,
+          fileType: file.mimetype,
+          fileSize: file.size,
+          pages: pdfInfo.pages!,
+        };
+      }),
+    );
+
+    // Check whether any upload failed
+    const failedUpload = uploadResults.find((result) => result.status === "rejected");
+
+    if (failedUpload?.status === "rejected") {
+      throw failedUpload.reason;
     }
 
-    const key = `orders/${orderId}/${crypto.randomUUID()}.pdf`;
+    const uploadedFiles = uploadResults.map((result) => {
+      if (result.status !== "fulfilled") {
+        throw new AppError("File upload failed", 500);
+      }
 
-    await uploadFileToS3(file, key);
-
-    uploadedFiles.push({
-      originalName: file.originalname,
-      orderId,
-      uploadedBy: customerId,
-      storageKey: key,
-      fileType: file.mimetype,
-      fileSize: file.size,
-      pages: pdfInfo.pages,
+      return result.value;
     });
-  }
 
-  const createdFiles = await File.insertMany(uploadedFiles);
+    // 7. MongoDB transaction
+    const session = await mongoose.startSession();
 
-  if (createdFiles.length === 0) {
-    throw new AppError("File save failed", 500);
-  }
+    const orderResult: { order: IOrder | null } = {
+      order: null,
+    };
 
-  const fileIds = createdFiles.map((file) => file._id);
+    try {
+      await session.withTransaction(async () => {
+        // Insert file metadata
+        const createdFiles = await File.insertMany(uploadedFiles, { session });
 
-  const order = await Order.create({
-    _id: orderId,
+        if (createdFiles.length !== uploadedFiles.length) {
+          throw new AppError("File save failed", 500);
+        }
 
-    customer: customerId,
+        const fileIds = createdFiles.map((file) => file._id);
 
-    shop: shopId,
+        // Create order within the same transaction
+        const [createdOrder] = await Order.create(
+          [
+            {
+              _id: orderId,
 
-    files: fileIds,
+              customer: customerId,
 
-    status: "Pending",
+              shop: shopId,
 
-    printSettings: {
-      totalPages,
+              files: fileIds,
 
-      copies: printConfig.copies,
+              status: "Pending",
 
-      colorMode: printConfig.colorMode,
+              printSettings: {
+                totalPages,
+                copies: printConfig.copies,
+                colorMode: printConfig.colorMode,
+                pageSize: printConfig.pageSize,
+                printSide: printConfig.printSide,
+                binding: printConfig.binding,
+                lamination: printConfig.lamination,
+              },
 
-      pageSize: printConfig.pageSize,
+              totalPrice,
 
-      printSide: printConfig.printSide,
+              paymentStatus: "pending",
 
-      binding: printConfig.binding,
+              deliveryType: "pickup",
+            },
+          ],
+          { session },
+        );
+        if (!createdOrder) {
+          throw new AppError("Unable to create order", 500);
+        }
+        orderResult.order = createdOrder;
+      });
+    } finally {
+      await session.endSession();
+    }
 
-      lamination: printConfig.lamination,
-    },
+    // 8. Notify shop AFTER successful transaction commit
+    const io = req.app.get("io") as Server | undefined;
 
-    totalPrice,
+    if (io && orderResult.order) {
+      io.to(`shop:${shop._id.toString()}`).emit("new-order", {
+        orderId: orderResult.order._id.toString(),
+        shopId: shop._id.toString(),
+      });
+    }
 
-    paymentStatus: "pending",
-
-    deliveryType: "pickup",
-  });
-
-  if (!order) {
-    throw new AppError("Unable create order", 500);
-  }
-
-  const io = req.app.get("io") as Server | undefined;
-
-  if (io) {
-    io.to(`shop:${shop._id.toString()}`).emit("new-order", {
-      orderId: order._id.toString(),
-      shopId: shop._id.toString(),
+    // 9. Send response
+    return res.status(201).json({
+      success: true,
+      message: "Order created successfully",
+      order: orderResult.order,
     });
-  } else {
-    console.error("Socket.IO server is not available");
+  } catch (error) {
+    // 10. Compensating action: clean up S3 uploads
+    if (uploadedKeys.length > 0) {
+      const cleanupResults = await Promise.allSettled(uploadedKeys.map((key) => deleteFileFromS3(key)));
+
+      cleanupResults.forEach((result, index) => {
+        if (result.status === "rejected") {
+          console.error(`S3 cleanup failed for ${uploadedKeys[index]}`, result.reason);
+        }
+      });
+    }
+
+    // Forward original error to global error handler
+    throw error;
   }
-  return res.status(201).json({
-    success: true,
-    message: "Order created successfully",
-    order,
-  });
 };
 
 export default createOrder;

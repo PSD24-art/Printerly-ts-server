@@ -22,7 +22,8 @@ interface PrintSettings {
   lamination: boolean;
 }
 
-interface IOrder {
+export interface IOrder {
+  _id: Types.ObjectId;
   customer: Types.ObjectId;
   shop: Types.ObjectId;
   files: Types.ObjectId[];

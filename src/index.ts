@@ -26,7 +26,6 @@ const io = new Server(httpServer, {
 });
 
 //socket authMiddleware
-
 io.use(socketAuthMiddleware);
 //logging
 app.set("io", io);
@@ -34,13 +33,16 @@ io.on("connection", (socket) => {
   console.log("Client connected:", socket.id);
   const shopId = socket.data.shopId;
 
-  socket.join(`shop:${shopId}`);
+  if (shopId) {
+    socket.join(`shop:${shopId}`);
+    console.log(`Shopkeeper connected to room: shop:${shopId}`);
+  }
 
-  console.log(`Shopkeeper connected to room: shop:${shopId}`);
   socket.on("disconnect", () => {
     console.log("Client disconnected:", socket.id);
   });
 });
+
 //middlewares
 const CLIENT_URL = process.env.CLIENT_URL;
 
@@ -58,18 +60,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-//Database connection
-const DB_URI = process.env.DB_URI || "";
-mongoose
-  .connect(DB_URI)
-  .then(() => console.log("Database Connected"))
-  .catch((e) => {
-    console.log(e);
-  });
-
 //Router start
-app.use(express.json());
-
 app.get("/api/health", (req: Request, res: Response) => {
   res.json({
     success: true,
@@ -99,9 +90,25 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
   });
 });
 
-//Start app
-const PORT = process.env.PORT || 3000;
+// Start app
+const startServer = async () => {
+  try {
+    const DB_URI = process.env.DB_URI;
+    if (!DB_URI) {
+      throw new Error("DB_URI is missing in environment variables");
+    }
 
-httpServer.listen(PORT, () => {
-  console.log(`Server running on port http://localhost:${PORT}`);
-});
+    await mongoose.connect(DB_URI);
+    console.log("Database Connected");
+
+    const PORT = process.env.PORT || 3000;
+    httpServer.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server starting failure:", error);
+    process.exit(1); // Stop the app if DB connection fails
+  }
+};
+
+await startServer();
