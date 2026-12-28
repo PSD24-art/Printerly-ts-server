@@ -9,7 +9,7 @@ export const getOrdersById = async (req: Request, res: Response) => {
     throw new AppError("Customer Id is required", 400);
   }
 
-  const orders = await Order.find({ customer: customerId }).populate("shop", "shopName locationUrl  ");
+  const orders = await Order.find({ customer: customerId }).populate("shop", "shopName locationUrl");
 
   res.status(200).json({ message: "Order fetched successfully", orders: orders, success: true });
 };
