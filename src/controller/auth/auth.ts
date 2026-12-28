@@ -4,30 +4,48 @@ import { AppError } from "../../utils/globalErrorHandler.js";
 import { User } from "../../model/User.js";
 import createJwt from "../../utils/createJwt.js";
 interface LoginBody {
-  email?: string;
+  username?: string;
   password?: string;
 }
-export const loginHandler = async (req: Request<{}, {}, LoginBody>, res: Response, next: NextFunction) => {
-  const { email, password } = req.body;
 
-  if (!email || !password) {
-    throw new AppError("Email and Password is required", 400);
+export const loginHandler = async (req: Request<{}, {}, LoginBody>, res: Response, next: NextFunction) => {
+  const { username, password } = req.body;
+  const trimmedUsername = username?.trim();
+
+  if (!trimmedUsername || !password) {
+    throw new AppError("Email or mobile number and password are required", 400);
   }
-  const user = await User.findOne({ email });
+
+  const isEmail = trimmedUsername.includes("@");
+
+  let user;
+
+  if (isEmail) {
+    user = await User.findOne({ email: trimmedUsername.toLowerCase() });
+  } else {
+    const cleanedMobile = Number(trimmedUsername.trim());
+
+    if (Number.isNaN(cleanedMobile)) {
+      throw new AppError("Please enter a valid email or mobile number", 400);
+    }
+
+    user = await User.findOne({ mobile: cleanedMobile });
+  }
 
   if (!user) {
     throw new AppError("No user found, check your credentials and try again", 404);
   }
 
-  const isSame = bcrypt.compare(password, user.password);
+  const isSame = await bcrypt.compare(password, user.password);
 
   if (!isSame) {
     throw new AppError("Invalid Password", 400);
   }
 
-  let tokenPayload = {
+  const tokenPayload = {
     id: user._id,
     email: user.email,
+    mobile: user.mobile,
     role: user.role,
   };
 
@@ -36,8 +54,9 @@ export const loginHandler = async (req: Request<{}, {}, LoginBody>, res: Respons
   res.cookie("token", token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production" ? true : false,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    secure: process.env.NODE_ENV === "production",
+    domain: process.env.NODE_ENV === "production" ? ".printerly.in" : undefined,
+    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
   });
 
   res.status(200).json({

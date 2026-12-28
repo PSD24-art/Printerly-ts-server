@@ -21,7 +21,7 @@ export default function createJwt(tokenPayload: TokenPayload) {
     throw new AppError("Internal server configuration error", 500);
   }
 
-  const token = jwt.sign(tokenPayload, jwtSecret, { expiresIn: "7d" });
+  const token = jwt.sign(tokenPayload, jwtSecret, { expiresIn: "30d" });
   if (!token) {
     console.log("Unable to sign token");
     throw new AppError("Unable to sign token", 500);

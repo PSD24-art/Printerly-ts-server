@@ -6,7 +6,7 @@ type pageSize = "A4" | "A3" | "Letter";
 type printSide = "single" | "double";
 type paymentStatus = "pending" | "paid" | "failed" | "refunded";
 type deliveryType = "pickup" | "delivery";
-type status = "Pending" | "Accepted" | "Printing" | "Completed" | "Rejected" | "Cancelled";
+type status = "Pending" | "Accepted" | "Printing" | "Completed" | "Rejected";
 
 interface PrintSettings {
   totalPages: number;
@@ -61,7 +61,7 @@ const orderSchema = new Schema<IOrder>(
 
     status: {
       type: String,
-      enum: ["Pending", "Accepted", "Completed", "Rejected", "Cancelled"],
+      enum: ["Pending", "Accepted", "Completed", "Rejected"],
       default: "Pending",
     },
 
