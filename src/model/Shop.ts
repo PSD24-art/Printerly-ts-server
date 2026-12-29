@@ -20,6 +20,7 @@ interface IShop {
     lamination: number;
     binding: number;
   };
+  shopNumber: number;
   services?: string[];
   rating?: number;
   isActive: boolean;
@@ -74,7 +75,11 @@ const shopSchema = new Schema<IShop>(
       lamination: Number,
       binding: Number,
     },
-
+    shopNumber: {
+      type: Number,
+      unique: true,
+      required: true,
+    },
     rating: {
       type: Number,
       default: 0,
