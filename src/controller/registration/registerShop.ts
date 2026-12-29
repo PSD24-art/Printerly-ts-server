@@ -73,6 +73,12 @@ export const registerShop = async (req: Request<{}, {}, RegisterInterface>, res:
   if (shop) {
     throw new AppError("Shop Already Exists", 409);
   }
+
+  //Auto increment shopnumber
+
+  const lastShop = await Shop.findOne().sort({ shopNumber: -1 }).select("shopNumber");
+
+  const nextShopNumber = (lastShop?.shopNumber ?? 0) + 1;
   shop = await Shop.create({
     shopName,
     ownerId: user._id,
@@ -82,6 +88,7 @@ export const registerShop = async (req: Request<{}, {}, RegisterInterface>, res:
     openingHours,
     services,
     pricing,
+    shopNumber: nextShopNumber,
   });
 
   if (!shop) {
