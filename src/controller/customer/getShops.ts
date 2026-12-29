@@ -33,7 +33,6 @@ export const getShopsNearby = async (req: Request, res: Response) => {
 };
 
 export const getOneShop = async (req: Request, res: Response) => {
-  console.log("Route hit");
   const { id } = req.params;
 
   if (!id) {
