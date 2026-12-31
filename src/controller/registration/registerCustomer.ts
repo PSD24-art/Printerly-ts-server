@@ -13,13 +13,17 @@ interface RegisterInterface {
 
 const createRegisterHandler = (role: "customer" | "admin") => {
   return async (req: Request<{}, {}, RegisterInterface>, res: Response) => {
-    const { name, email, password, mobile } = req.body;
+    const { name, password, mobile } = req.body;
 
-    if (!name || !password || !mobile || !email) {
-      throw new AppError("All fields (name, email, mobile, password) are mandatory", 400);
+    if (!name || !password || !mobile) {
+      throw new AppError("All fields (name, mobile, password) are mandatory", 400);
     }
 
-    const userExists = await User.findOne({ email });
+    if (String(mobile).length !== 10) {
+      throw new AppError("Please enter valid 10 digit mobile number", 400);
+    }
+
+    const userExists = await User.findOne({ mobile });
     if (userExists) {
       throw new AppError("User already exists!", 409);
     }
@@ -28,12 +32,10 @@ const createRegisterHandler = (role: "customer" | "admin") => {
 
     let user = await User.create({
       name,
-      email,
       password: hashedPass,
       mobile,
       role,
     });
-    console.log("User created: ", user);
     if (!user) {
       throw new AppError("Unable to register", 500);
     }
@@ -41,7 +43,8 @@ const createRegisterHandler = (role: "customer" | "admin") => {
     const { password: _, ...userWithoutPassword } = userObj;
     const tokenPayload = {
       id: user._id,
-      email: user.email,
+      name: user.name,
+      mobile: user.mobile,
       role: user.role,
     };
 

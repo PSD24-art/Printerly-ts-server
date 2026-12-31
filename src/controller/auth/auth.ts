@@ -4,33 +4,24 @@ import { AppError } from "../../utils/globalErrorHandler.js";
 import { User } from "../../model/User.js";
 import createJwt from "../../utils/createJwt.js";
 interface LoginBody {
-  username?: string;
-  password?: string;
+  mobile: string;
+  password: string;
 }
 
 export const loginHandler = async (req: Request<{}, {}, LoginBody>, res: Response, next: NextFunction) => {
-  const { username, password } = req.body;
-  const trimmedUsername = username?.trim();
+  const { mobile, password } = req.body;
 
-  if (!trimmedUsername || !password) {
-    throw new AppError("Email or mobile number and password are required", 400);
+  if (!mobile || !password) {
+    throw new AppError("Mobile number and password are required", 400);
   }
 
-  const isEmail = trimmedUsername.includes("@");
+  const cleanedMobile = Number(mobile.trim());
 
-  let user;
-
-  if (isEmail) {
-    user = await User.findOne({ email: trimmedUsername.toLowerCase() });
-  } else {
-    const cleanedMobile = Number(trimmedUsername.trim());
-
-    if (Number.isNaN(cleanedMobile)) {
-      throw new AppError("Please enter a valid email or mobile number", 400);
-    }
-
-    user = await User.findOne({ mobile: cleanedMobile });
+  if (Number.isNaN(cleanedMobile)) {
+    throw new AppError("Please enter a valid mobile number", 400);
   }
+
+  let user = await User.findOne({ mobile: cleanedMobile });
 
   if (!user) {
     throw new AppError("No user found, check your credentials and try again", 404);
@@ -44,7 +35,7 @@ export const loginHandler = async (req: Request<{}, {}, LoginBody>, res: Respons
 
   const tokenPayload = {
     id: user._id,
-    email: user.email,
+    name: user.name,
     mobile: user.mobile,
     role: user.role,
   };

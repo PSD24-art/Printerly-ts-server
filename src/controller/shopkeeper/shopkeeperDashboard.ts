@@ -40,7 +40,7 @@ export const getOrders = async (req: Request, res: Response) => {
 
   const shopId = shop._id;
 
-  const orders = await Order.find({ shop: shopId }).populate("customer", "name email mobile").sort({ createdAt: 1 });
+  const orders = await Order.find({ shop: shopId }).populate("customer", "name mobile").sort({ createdAt: 1 });
 
   if (orders.length === 0) {
     return res.status(200).json({

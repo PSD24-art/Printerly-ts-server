@@ -8,7 +8,8 @@ type role = "customer" | "shopkeeper" | "admin";
 
 interface TokenPayload {
   id: Types.ObjectId;
-  email: string;
+  name: string;
+  mobile: number;
   role: role;
 }
 configDotenv();

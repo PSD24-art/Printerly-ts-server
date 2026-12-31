@@ -147,11 +147,15 @@ export const createOrder = async (req: Request, res: Response) => {
   // Track successful uploads for compensation
   const uploadedKeys: string[] = [];
 
+  //ADDED AWS S3 folder env for dev and prod server
+  const AWS_FOLDER_NAME: string = process.env.AWS_FOLDER_NAME || "";
+  if (!AWS_FOLDER_NAME) throw new AppError("No AWS folder name provided", 500);
+
   try {
     // 6. Upload PDFs to S3
     const uploadResults = await Promise.allSettled(
       orderFilesData.map(async (item) => {
-        const key = `orders/${orderId.toString()}/${crypto.randomUUID()}.pdf`;
+        const key = `${AWS_FOLDER_NAME}/${orderId.toString()}/${crypto.randomUUID()}.pdf`;
 
         await uploadFileToS3(item.file, key);
 

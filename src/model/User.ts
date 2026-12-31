@@ -1,9 +1,9 @@
 import mongoose, { model, Schema } from "mongoose";
 type role = "customer" | "shopkeeper" | "admin";
 
-interface IUser {
+export interface IUser {
   name: string;
-  email: string;
+  email?: string;
   mobile: number;
   password: string;
   role: role;
@@ -19,7 +19,6 @@ const userSchema = new Schema<IUser>({
 
   email: {
     type: String,
-    required: true,
   },
 
   mobile: {
